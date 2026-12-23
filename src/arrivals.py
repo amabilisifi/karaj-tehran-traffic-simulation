@@ -55,5 +55,5 @@ def generate_arrivals(seed, demand=None, network=None):
             truck=mark_rng.random()<d['truck_probability']; mu,sd=(1.2,.15) if truck else (.8,.2)
             reaction=mark_rng.normal(mu,sd)
             while not d['reaction_min_s']<=reaction<=d['reaction_max_s']: reaction=mark_rng.normal(mu,sd)
-            events.append(Arrival(len(events),float(t),r.id,str(mark_rng.choice(list(od),p=list(od.values()))),'truck' if truck else 'car',12 if truck else 4.5,float(mark_rng.uniform(*( (80,100) if truck else (100,120)))/3.6),float(mark_rng.uniform(*((.5,1) if truck else (1,3)))),float(mark_rng.uniform(*((2,4) if truck else (3,6)))),float(reaction),d['headway_s'],d['standstill_gap_m']))
+            events.append(Arrival(len(events),float(t),r.id,str(mark_rng.choice(list(od),p=list(od.values()))),'truck' if truck else 'car',12 if truck else 4.5,float(mark_rng.uniform(*( (80,100) if truck else (100,120)))/3.6),float(mark_rng.uniform(*((.5,1) if truck else (1,3)))),float(mark_rng.uniform(*((2,4) if truck else (3,6)))),float(np.clip(reaction*d.get("reaction_scale",1.),d["reaction_min_s"],d["reaction_max_s"])),d['headway_s'],d['standstill_gap_m']))
     return sorted(events,key=lambda e:(e.generated_s,e.id))
