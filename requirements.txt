@@ -1,7 +1,5 @@
 numpy
 scipy
-pandas
-matplotlib
-numba
 PyYAML
+matplotlib
 pytest

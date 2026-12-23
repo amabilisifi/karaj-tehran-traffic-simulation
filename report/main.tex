@@ -1,0 +1,37 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,booktabs,graphicx,hyperref}
+\title{Microscopic Simulation of the Karaj--Tehran Freeway\\\large Development and verification report}
+\author{Simulation course project}
+\date{\today}
+\begin{document}\maketitle
+\begin{abstract}A hybrid discrete-event and fixed-step model combines stochastic ramp demand, delayed car following, lane changes and incident management. This report documents the reference implementation and preliminary verification; full calibration and optimization remain pending. No optimal policy is claimed.\end{abstract}
+\tableofcontents
+\section{Network and demand}
+The educational network spans 32 km, from Fardis to the Sharif exit. Nine road segments and downstream ramp destinations are represented in YAML. Demand is generated independently by ramp using thinning of a nonhomogeneous Poisson process with triangular hourly intensity. Origin--destination probabilities and vehicle attributes are modeling assumptions, not measured traffic data.
+\section{Vehicle dynamics}
+The IDM acceleration uses current speed and delayed perceived gap and relative speed:
+\[a_i=a_i^{\max}\left[1-(v_i/v_0)^4-(s^*/s_{\rm per})^2\right],\quad s^*=s_0+\max(0,v_i h+v_i\Delta v_{\rm per}/(2\sqrt{ab})).\]
+MOBIL accepts safe changes with incentive $\Delta a_c+p(\Delta a_n+\Delta a_o)>\Delta a_{\rm th}$ and target follower acceleration at least $-b_{\rm safe}$. FIFO queues preserve unmerged vehicles. Mandatory changes and missed exits are represented. The reference time step is 0.5 s.
+\section{Incidents and enforcement}
+Geometric contact triggers incidents, nominal 100 m closures and uniform clearance times of 10--30 minutes. Behavioral noise follows an AR(1) recursion and is bounded. Camera locations and compliance are assumptions. Discrete contact detection can miss between-step events.
+\section{Performance measures}
+For completed and active trips, delay is elapsed time less free-flow travel time for distance covered, using the common speed limit. Queued trips contribute their full waiting time. The measurement cohort is generated after warm-up. Vehicle conservation is checked throughout the simulation.
+\section{Verification}
+A preliminary 60-second paired run produced 71 vehicles at each time step. Mean delay was 5.294 s at 0.5 s and 4.950 s at 0.25 s; no trips completed. This is a sensitivity pilot, not convergence evidence. Module tests cover arrivals, car following, merging, incidents and conservation. Longer replicated verification is needed.
+\section{Observed single-run evidence}
+\IfFileExists{generated/observed.tex}{\input{generated/observed.tex}}{No single-run export supplied. Run the reporting command in the README.}
+\par The table describes only the supplied run, not a replicated estimate.\par
+\newcommand{\plotif}[1]{\IfFileExists{generated/#1.png}{\begin{center}\includegraphics[width=.85\linewidth]{generated/#1.png}\end{center}}{}}
+\plotif{speed_time}\plotif{space_time}\plotif{ramp_queues}\plotif{segment_occupancy}
+\section{Calibration and optimization protocol}
+Use 12-hour runs with 30-minute warm-up. Calibrate noise using at least ten independent replications per candidate. For each policy $(V,d,h)$, use at least twenty replications and report mean, sample standard deviation and Student-$t$ confidence intervals. The common-speed coarse grid contains $5\times8\times7=280$ combinations; refine around leading feasible candidates. Minimize mean all-vehicle delay subject to mean accidents per hour at most two. The assignment also mentions three in one paragraph; the stricter threshold is used. Zero observed incidents do not establish zero risk. Independent confirmation is required before selecting a policy.
+\section{Limitations and remaining work}
+Full calibration, scenario comparisons, grid search, independent finalist confirmation, segment-specific limits and compiled-engine acceleration remain incomplete. The sampled trajectories may change membership over time; segment occupancy is not a direct bottleneck queue measurement. Real geometry, demand and accident data have not been independently validated. The model is educational and not an official safety assessment.
+\begin{thebibliography}{9}
+\bibitem{brief} Course project specification, Karaj--Tehran traffic simulation, pp. 1--11.
+\bibitem{idm} Treiber, Hennecke and Helbing (2000), Physical Review E 62, 1805. DOI: 10.1103/PhysRevE.62.1805.
+\bibitem{mobil} Kesting, Treiber and Helbing (2007), Transportation Research Record 1999, 86--94. DOI: 10.3141/1999-10.
+\bibitem{nhpp} Lewis and Shedler (1979), Naval Research Logistics Quarterly 26, 403--413. DOI: 10.1002/nav.3800260304.
+\end{thebibliography}
+\end{document}
