@@ -16,7 +16,7 @@ def stats(values):
 
 def run_one(job):
     sigma,seed,hours,warmup,dt=job
-    start=time.perf_counter(); sim=Simulation(Settings(hours*3600,warmup*60,dt),seed,noise_sigma=sigma)
+    start=time.perf_counter(); sim=Simulation(Settings(hours*3600,warmup*60,dt,trajectory_count=0),seed,noise_sigma=sigma)
     r=sim.run(); return dict(sigma=sigma,seed=seed,hours=hours,warmup_min=warmup,dt=dt,seconds=time.perf_counter()-start,**r)
 
 def summarize(rows):

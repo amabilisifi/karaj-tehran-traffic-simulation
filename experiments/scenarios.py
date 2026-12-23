@@ -42,7 +42,7 @@ def demand_for(s):
 
 def run_one(job):
     s,seed,hours,warmup,dt=job; start=time.perf_counter()
-    sim=Simulation(Settings(hours*3600,warmup*60,dt,s.speed,s.warning,s.headway),seed,demand=demand_for(s),noise_sigma=s.sigma,cameras_enabled=s.cameras)
+    sim=Simulation(Settings(hours*3600,warmup*60,dt,s.speed,s.warning,s.headway,trajectory_count=0),seed,demand=demand_for(s),noise_sigma=s.sigma,cameras_enabled=s.cameras)
     result=sim.run(); samples=[r for r in sim.samples if r['time_s']>=warmup*60]; q=[r['count'] for r in samples if r['kind']=='queue']; speeds=[r for r in samples if r['kind']=='segment' and r['count']]
     count=sum(r['count'] for r in speeds)
     return dict(**asdict(s),seed=seed,hours=hours,warmup_min=warmup,dt=dt,wall_s=time.perf_counter()-start,**result,max_sampled_ramp_queue=max(q,default=0),mean_sampled_speed_kmh=3.6*sum(r['count']*r['speed_mps'] for r in speeds)/count if count else None)

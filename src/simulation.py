@@ -1,6 +1,7 @@
 """Reference hybrid engine; correctness-first, not optimized for grid search."""
 from dataclasses import dataclass, replace
 from math import inf, ceil
+from bisect import bisect_right
 import numpy as np
 from .network import load_network
 from .arrivals import generate_arrivals, load_demand
@@ -30,7 +31,7 @@ class Settings:
 class Simulation:
     def __init__(self,settings=Settings(),seed=42,network=None,demand=None,arrivals=None,noise_sigma=None,cameras_enabled=True):
         self.s=settings; self.seed=seed; self.network=network or load_network(); self.policy=Policy()
-        self.next_segments={a.id:b for a,b in zip(self.network.segments,self.network.segments[1:])}; self.road_end=np.nextafter(self.network.length_m,0)
+        self.segment_starts=tuple(seg.start_m for seg in self.network.segments); self.connection_cache={r.id:self.network.connection_lanes(r.id) for r in self.network.ramps}; self.next_segments={a.id:b for a,b in zip(self.network.segments,self.network.segments[1:])}; self.road_end=np.nextafter(self.network.length_m,0)
         self.ramps={r.id:r for r in self.network.ramps}; self.queues={r.id:RampQueue() for r in self.network.entrances}
         self.events=EventQueue(); self.trips={}; self.active={}; self.history={}; self.samples=[]; self.trajectory=[]
         cameras,noise=load_safety(); noise=dict(noise)
@@ -39,7 +40,7 @@ class Simulation:
         if arrivals is None: arrivals=generate_arrivals(seed,demand or load_demand(network=self.network),self.network)
         for a in arrivals:
             if 0<=a.generated_s<settings.horizon: self.events.push(a.generated_s,'arrival',replace(a,headway_s=settings.headway))
-    def segment(self,x): return self.network.segment_at(min(x,self.road_end))
+    def segment(self,x): return self.network.segments[bisect_right(self.segment_starts,min(x,self.road_end))-1]
     def blocked(self,l,x,y,t): return self.incidents.blocked(l,x,y,t)
     def run(self):
         s=self.s; limit=s.speed_kmh/3.6; next_sample=next_queue=next_trajectory=0.; tracked=set()
@@ -51,7 +52,7 @@ class Simulation:
                 r=self.ramps[a.origin]; self.queues[a.origin].enqueue(a); self.trips[a.id]=Trip(a.id,a.origin,a.destination,a.kind,a.generated_s,r.x_m,limit,x=r.x_m)
             for rid,q in self.queues.items():
                 if not q: continue
-                r=self.ramps[rid]; lanes=tuple(l for l in self.network.connection_lanes(rid) if not self.blocked(l,r.x_m-12,r.x_m,t))
+                r=self.ramps[rid]; lanes=tuple(l for l in self.connection_cache[rid] if not self.blocked(l,r.x_m-12,r.x_m,t))
                 v=q.attempt(t,r.x_m,list(self.active.values()),lanes,policy=self.policy,speed_limit=limit)
                 if v:
                     self.active[v.id]=v; self.history[v.id]=History(t,v.state,horizon=max(3.,v.driver.reaction_s+s.dt)); self.trips[v.id].merged=t
@@ -61,7 +62,7 @@ class Simulation:
                 if v.id in frozen: continue
                 seg=self.segment(v.state.x); target=None
                 dest=self.ramps.get(v.driver.destination)
-                if dest: target=exit_target(v,dest.x_m,s.warning_m,self.network.connection_lanes(dest.id))
+                if dest: target=exit_target(v,dest.x_m,s.warning_m,self.connection_cache[dest.id])
                 upcoming=self.next_segments.get(seg.id)
                 if upcoming and seg.end_m-v.state.x<=s.warning_m and v.lane>=upcoming.lanes: target=upcoming.lanes-1
                 blocked=tuple(l for l in range(seg.lanes) if self.blocked(l,v.state.x-v.driver.length_m,v.state.x+max(30.,v.state.v*3),t))
@@ -93,7 +94,7 @@ class Simulation:
             for vid,v in list(updated.items()):
                 trip=self.trips[vid]; prev=self.active[vid].state.x; dest=self.ramps.get(v.driver.destination); exit_id=None; xexit=self.network.length_m
                 while dest and prev<=dest.x_m<=v.state.x and vid not in frozen:
-                    if v.lane in self.network.connection_lanes(dest.id): exit_id=dest.id; xexit=dest.x_m; break
+                    if v.lane in self.connection_cache[dest.id]: exit_id=dest.id; xexit=dest.x_m; break
                     trip.missed+=1; v=replace(v,driver=replace(v.driver,destination=next_exit(self.network,dest.id))); dest=self.ramps.get(v.driver.destination)
                 if v.state.x>=self.network.length_m and vid not in frozen and exit_id is None: exit_id='terminal'
                 if exit_id:
@@ -106,12 +107,16 @@ class Simulation:
                 for rid,q in self.queues.items(): self.samples.append(dict(time_s=end,kind='queue',id=rid,lane=-1,count=len(q),speed_mps=None))
                 next_queue=end+s.queue_sample_s
             if end>=next_sample or k==ceil(s.horizon/s.dt)-1:
+                buckets={}
+                for v in updated.values():
+                    if v.state.x<self.network.length_m:
+                        buckets.setdefault((self.segment(v.state.x).id,v.lane),[]).append(v.state.v)
                 for seg in self.network.segments:
                     for lane in range(seg.lanes):
-                        speeds=[v.state.v for v in updated.values() if v.lane==lane and seg.start_m<=v.state.x<seg.end_m]
+                        speeds=buckets.get((seg.id,lane),[])
                         self.samples.append(dict(time_s=end,kind='segment',id=seg.id,lane=lane,count=len(speeds),speed_mps=float(np.mean(speeds)) if speeds else None))
                 next_sample=end+s.sample_s
-            if end>=next_trajectory or k==ceil(s.horizon/s.dt)-1:
+            if s.trajectory_count and (end>=next_trajectory or k==ceil(s.horizon/s.dt)-1):
                 if len(tracked)<s.trajectory_count:
                     tracked.update(sorted(updated.keys()-tracked)[:s.trajectory_count-len(tracked)])
                 for vid in sorted(tracked & updated.keys()):

@@ -1,0 +1,2 @@
+# Performance pass 14.1
+Cache segment boundaries and ramp lane mappings; aggregate segment samples in one pass rather than scanning traffic for every lane. Calibration and scenario/grid workers disable trajectory recording, retaining queue and segment statistics. No change to IDM, MOBIL, random draws or time step is intended. This is an incremental optimization, not a Numba engine. Benchmark before and after on the same machine; full-horizon feasibility remains unverified.
