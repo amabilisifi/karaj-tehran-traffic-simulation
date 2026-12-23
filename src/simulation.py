@@ -25,11 +25,13 @@ class Settings:
         if not (0<=self.warmup<self.horizon and min(self.dt,self.speed_kmh,self.warning_m,self.headway,self.sample_s)>0): raise ValueError('settings')
 
 class Simulation:
-    def __init__(self,settings=Settings(),seed=42,network=None,demand=None,arrivals=None):
+    def __init__(self,settings=Settings(),seed=42,network=None,demand=None,arrivals=None,noise_sigma=None):
         self.s=settings; self.seed=seed; self.network=network or load_network(); self.policy=Policy()
         self.ramps={r.id:r for r in self.network.ramps}; self.queues={r.id:RampQueue() for r in self.network.entrances}
         self.events=EventQueue(); self.trips={}; self.active={}; self.history={}; self.samples=[]; self.trajectory=[]
-        cameras,noise=load_safety(); self.enforcement=Enforcement(cameras,seed+100); self.noise=DriverNoise(seed+200,**noise); self.incidents=IncidentManager(np.random.default_rng(seed+300),self.network.length_m)
+        cameras,noise=load_safety(); noise=dict(noise)
+        if noise_sigma is not None: noise["sigma"]=noise_sigma
+        self.enforcement=Enforcement(cameras,seed+100); self.noise=DriverNoise(seed+200,**noise); self.incidents=IncidentManager(np.random.default_rng(seed+300),self.network.length_m)
         if arrivals is None: arrivals=generate_arrivals(seed,demand or load_demand(network=self.network),self.network)
         for a in arrivals:
             if 0<=a.generated_s<settings.horizon: self.events.push(a.generated_s,'arrival',replace(a,headway_s=settings.headway))
