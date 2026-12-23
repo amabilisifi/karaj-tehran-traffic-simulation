@@ -1,29 +1,34 @@
 # Karaj–Tehran Traffic Simulation
-Educational microscopic stochastic freeway model. Reference implementation, not a calibrated engineering tool.
+Educational microscopic stochastic freeway model; not a calibrated engineering tool.
 
-## Setup
-Python 3.11 recommended. Create a virtual environment and install dependencies:
+## Setup and verification
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m pytest -q
+python -m experiments.audit_results
 ```
-## Reproduce a short run and report
+The final audit passed 43 tests and checked 117 archived runs for conservation and unique scenario/seed keys.
+
+## Reproduce the experiments
+Use fresh output directories to preserve the archived evidence.
 ```sh
-python main.py --hours 0.0166666667 --warmup-min 0 --output outputs/report-pilot
-python -m experiments.report_results --run outputs/report-pilot
+python main.py --hours 0.033333333333 --warmup-min 0 --seed 42 --output outputs/pilot
+python -m experiments.reduced_grid --seconds 300 --reps 3 --workers 2 --output outputs/reduced-grid
+python -m experiments.final_validation --seconds 600 --reps 3 --workers 2 --output outputs/validation-final
+```
+For interrupted experiments, repeat the same command with `--resume`. See each module's `--help` for options. Archived results are in `results/reduced-grid` and `results/validation-final`; do not overwrite them. The 81 screening runs and 36 validation runs total 12.75 simulated hours, not a single continuous run.
+
+## Report
+```sh
+python -m experiments.audit_results
 cd report
 pdflatex main.tex
 pdflatex main.tex
 ```
-LaTeX requires a local TeX installation. The pilot is not a scientific result.
+The compiled report is `report/main.pdf`. The audit script regenerates the grid table and heatmap from archived raw results; other report figures are retained evidence.
 
-## Experiments
-Run `python -m experiments.validate_engine` for verification. See `python -m experiments.calibrate --help`, `python -m experiments.scenarios --help`, and `python -m experiments.grid_search --help` for experiment options. Use fresh output directories. Full protocol: 12 hours, 30 minutes warm-up, at least 10 calibration and 20 grid replications per combination. Benchmark first: the reference engine is not yet suitable for thousands of full runs. Do not treat pilot output as calibrated or optimal.
-
-## Layout
-`config/` contains geometry, demand and safety assumptions; `src/` contains model modules; `experiments/` contains experiment drivers; `tests/` contains verification; `docs/` contains model notes; `report/` contains LaTeX and generated evidence. Raw CSV/JSON outputs should be retained separately with seeds and settings.
-
-## Status
-Full calibration, sensitivity experiments, grid search, independent confirmation, segment-specific speed limits and further performance work are pending. See `docs/delivery.md` for the submission checklist.
+## Layout and limitations
+`src/`: model; `config/`: assumptions; `experiments/`: drivers; `tests/`: verification; `docs/`: technical notes; `results/`: raw data and summaries; `report/`: LaTeX and figures.
+Full 12-hour calibration (at least 10 replications), coarse grid (280 policies, at least 20 replications each), refinement, segment-specific limits and safety certification remain incomplete. Sigma 0.15 is provisional. No final feasible optimum has been established. Short empty-start experiments are exploratory. See `docs/delivery.md` and the report.

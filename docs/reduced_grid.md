@@ -1,0 +1,2 @@
+# Reduced grid screening
+Run `python -m experiments.reduced_grid --output outputs/grid-pilot --workers 2`. Defaults: 27 combinations, three seeds, 300 seconds, no warmup. Add `--resume` with identical settings to continue from completed rows. Smoke mode uses two combinations. Only completed combinations are ranked; no final policy is inferred. Do not run two processes against the same output directory. Ctrl-C may wait for running workers; completed checkpoints remain available. This is not the full required experiment.

@@ -1,37 +1,62 @@
 \documentclass[11pt,a4paper]{article}
-\usepackage[margin=25mm]{geometry}
-\usepackage{amsmath,booktabs,graphicx,hyperref}
-\title{Microscopic Simulation of the Karaj--Tehran Freeway\\\large Development and verification report}
-\author{Simulation course project}
-\date{\today}
+\usepackage[margin=23mm]{geometry}
+\usepackage{amsmath,booktabs,graphicx,xcolor,float}
+\usepackage[hidelinks]{hyperref}
+\title{\textbf{Microscopic Traffic Simulation and Constrained Policy Screening}\\\large Karaj--Tehran Freeway}
+\author{Simulation course project}\date{December 2026}
+\newcommand{\fig}[2]{\begin{figure}[H]\centering\includegraphics[width=.76\linewidth]{figures/#1.png}\caption{#2}\end{figure}}
 \begin{document}\maketitle
-\begin{abstract}A hybrid discrete-event and fixed-step model combines stochastic ramp demand, delayed car following, lane changes and incident management. This report documents the reference implementation and preliminary verification; full calibration and optimization remain pending. No optimal policy is claimed.\end{abstract}
-\tableofcontents
-\section{Network and demand}
-The educational network spans 32 km, from Fardis to the Sharif exit. Nine road segments and downstream ramp destinations are represented in YAML. Demand is generated independently by ramp using thinning of a nonhomogeneous Poisson process with triangular hourly intensity. Origin--destination probabilities and vehicle attributes are modeling assumptions, not measured traffic data.
-\section{Vehicle dynamics}
-The IDM acceleration uses current speed and delayed perceived gap and relative speed:
-\[a_i=a_i^{\max}\left[1-(v_i/v_0)^4-(s^*/s_{\rm per})^2\right],\quad s^*=s_0+\max(0,v_i h+v_i\Delta v_{\rm per}/(2\sqrt{ab})).\]
-MOBIL accepts safe changes with incentive $\Delta a_c+p(\Delta a_n+\Delta a_o)>\Delta a_{\rm th}$ and target follower acceleration at least $-b_{\rm safe}$. FIFO queues preserve unmerged vehicles. Mandatory changes and missed exits are represented. The reference time step is 0.5 s.
-\section{Incidents and enforcement}
-Geometric contact triggers incidents, nominal 100 m closures and uniform clearance times of 10--30 minutes. Behavioral noise follows an AR(1) recursion and is bounded. Camera locations and compliance are assumptions. Discrete contact detection can miss between-step events.
-\section{Performance measures}
-For completed and active trips, delay is elapsed time less free-flow travel time for distance covered, using the common speed limit. Queued trips contribute their full waiting time. The measurement cohort is generated after warm-up. Vehicle conservation is checked throughout the simulation.
-\section{Verification}
-A preliminary 60-second paired run produced 71 vehicles at each time step. Mean delay was 5.294 s at 0.5 s and 4.950 s at 0.25 s; no trips completed. This is a sensitivity pilot, not convergence evidence. Module tests cover arrivals, car following, merging, incidents and conservation. Longer replicated verification is needed.
-\section{Observed single-run evidence}
-\IfFileExists{generated/observed.tex}{\input{generated/observed.tex}}{No single-run export supplied. Run the reporting command in the README.}
-\par The table describes only the supplied run, not a replicated estimate.\par
-\newcommand{\plotif}[1]{\IfFileExists{generated/#1.png}{\begin{center}\includegraphics[width=.85\linewidth]{generated/#1.png}\end{center}}{}}
-\plotif{speed_time}\plotif{space_time}\plotif{ramp_queues}\plotif{segment_occupancy}
-\section{Calibration and optimization protocol}
-Use 12-hour runs with 30-minute warm-up. Calibrate noise using at least ten independent replications per candidate. For each policy $(V,d,h)$, use at least twenty replications and report mean, sample standard deviation and Student-$t$ confidence intervals. The common-speed coarse grid contains $5\times8\times7=280$ combinations; refine around leading feasible candidates. Minimize mean all-vehicle delay subject to mean accidents per hour at most two. The assignment also mentions three in one paragraph; the stricter threshold is used. Zero observed incidents do not establish zero risk. Independent confirmation is required before selecting a policy.
-\section{Limitations and remaining work}
-Full calibration, scenario comparisons, grid search, independent finalist confirmation, segment-specific limits and compiled-engine acceleration remain incomplete. The sampled trajectories may change membership over time; segment occupancy is not a direct bottleneck queue measurement. Real geometry, demand and accident data have not been independently validated. The model is educational and not an official safety assessment.
+\begin{abstract}A hybrid discrete-event and fixed-step traffic simulator represents stochastic ramp arrivals, delayed car following, lane changes, merging and geometric incidents. A reduced grid of 27 policies with three replications each was followed by 36 independent-seed validation runs. The screening candidate was 80 km/h, 300 m warning distance and 1 s headway. A common-reference delay measure reverses the observed ranking of 80 and 100 km/h. No policy is statistically certified safe. Full calibration and the prescribed 12-hour optimization remain outstanding.\end{abstract}
+\tableofcontents\clearpage
+\section{Network and stochastic demand}
+The educational corridor extends 32 km from Fardis to Sharif. The nine segments and ramp connections are configured in YAML. Ramp locations (km) are Fardis 0, Kalak 5.3, Garmdareh 8, Vardavard 12.5, Iran Khodro 17, Azadegan 20, Bakeri 23, Sattari 26, Jenah 29 and Sharif 31.5. The final section reduces from four lanes to three. Geometry and demand are educational assumptions, not surveyed measurements.
+For entrance $j$, the triangular intensity over duration $H$ is
+\[\lambda_j(t)=\lambda_{j,\min}+(\lambda_{j,\max}-\lambda_{j,\min})(1-|2t/H-1|).\]
+Thinning generates candidate events at the maximum rate and accepts each with probability $\lambda_j(t)/\lambda_{j,\max}$ \cite{nhpp}. Independent random streams separate entrance processes and vehicle marks. Destination probabilities are normalized over downstream exits; vehicle attributes include length, desired speed, acceleration, braking and reaction time. The baseline truck fraction is 15\%.
+\begin{table}[H]\centering\small\caption{Configured entrance demand bounds (vehicles/hour).}\begin{tabular}{lrr}\toprule Entrance & Minimum & Maximum\\\midrule
+Fardis & 1800 & 4200\\ Kalak & 150 & 450\\ Garmdareh & 200 & 600\\ Vardavard & 300 & 900\\ Iran Khodro & 250 & 700\\ Azadegan & 350 & 1000\\ Bakeri & 200 & 650\\ Sattari & 200 & 650\\ Jenah & 150 & 500\\\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\small\caption{Configured vehicle attributes; U denotes a uniform distribution and N a truncated normal distribution.}\begin{tabular}{lcc}\toprule Attribute & Car & Truck\\\midrule Length (m)&4.5&12\\ Desired speed (km/h)&U(100,120)&U(80,100)\\ Acceleration (m/s$^2$)&U(1,3)&U(0.5,1)\\ Braking (m/s$^2$)&U(3,6)&U(2,4)\\ Reaction (s), mean and SD&N(0.8,0.2)&N(1.2,0.15)\\\bottomrule\end{tabular}\end{table}
+\fig{demand}{Configured demand-rate profiles; these are model inputs, not observed traffic counts.}
+\section{Hybrid simulation and vehicle behavior}
+Arrival and incident-clearance events are scheduled in a discrete-event queue; vehicle motion is updated at $\Delta t=0.5$ s. Each step processes due events, attempts FIFO ramp merges, evaluates lane changes, computes accelerations, advances vehicles and checks geometric contact and exits. A trip ledger retains queued, active and completed vehicles.
+\subsection{Delayed IDM}
+The car-following model \cite{idm} uses current speed and delayed perceived gap and relative speed:
+\[a_i=a_i^{\max}\left[1-(v_i/v_0)^4-(s^*/s_{\rm per})^2\right],\]
+\[s^*=s_0+\max\left(0,v_i h+\frac{v_i\Delta v_{\rm per}}{2\sqrt{ab}}\right).\]
+History interpolation represents perception at $t-\tau_i$. Speed is constrained to be nonnegative and position is advanced using the mean of old and new speeds. Emergency braking is bounded.
+\subsection{MOBIL and merging}
+The lane-change incentive \cite{mobil} is $\Delta a_c+p(\Delta a_n+\Delta a_o)>\Delta a_{\rm th}$, subject to safe target-follower braking. Mandatory exit preparation uses warning distance $d$. Ramp vehicles wait until an acceptable gap exists; missed exits are counted rather than silently deleting vehicles.
+\subsection{Incidents and enforcement}
+Geometric overlap triggers incidents and nominal 100 m lane closures. Clearance is uniform over 10--30 minutes. Behavioral perturbation follows $\epsilon_t=0.8\epsilon_{t-1}+\sigma Z_t$, with bounded noise in the implementation. Cameras influence desired speed; compliance and locations are assumptions. The noise parameter $\sigma=0.15$ is provisional, not calibrated. Between-step collisions may be missed.
+\section{Performance and statistical methods}
+For a vehicle generated at $g_i$, let $u_i$ be its exit time or the observation horizon and $L_i$ its distance traveled. The ledger computes
+\[D_i(V)=u_i-g_i-L_i/V,\qquad \bar D=N^{-1}\sum_i D_i.\]
+Queued vehicles have zero traveled distance. Active vehicles contribute accrued delay, not predicted future delay. The complementary metric uses $V=100$ km/h for every policy. The original metric uses the policy speed. Consequently, reducing the speed limit can reduce the measured delay without improving travel time. Conservation requires $N=N_{\rm exited}+N_{\rm active}+N_{\rm queued}$.
+For $R$ independent replications, the reported mean and sample standard deviation yield the interval $\bar y\pm t_{0.975,R-1}s/\sqrt R$. Matched seeds permit paired comparisons, although random streams can diverge as policies change. Incident counts are additionally assessed with the conditional Poisson upper bound $\chi^2_{2(k+1),0.95}/(2T)$, where $T$ is exposure in hours. This assumes a homogeneous Poisson count model and is not a real-world safety guarantee.
+\section{Reduced grid screening}
+The required objective is minimum expected all-vehicle delay subject to expected incidents per hour at most two. The specification also mentions three; the stricter threshold is retained. The prescribed coarse grid has 280 policies and at least 20 replications each, followed by refinement. Computational constraints prevented this full experiment.
+The completed pilot used speeds 80, 100, 120 km/h, warning distances 300, 600, 1000 m, and headways 1, 1.75, 2.5 s. Three five-minute replications per policy (81 runs) started from an empty network, with no warm-up. The supplied decision file records the best screening candidate $(80,300,1)$, mean delay 4.4646 s, SD 0.5766 s and 95\% interval [3.0322,5.8970] s. Zero incidents were observed for this candidate; its status is uncertain and final policy is null. The complete raw grid and validation CSV files are archived under \texttt{results/}. All 117 runs have unique scenario--seed keys and satisfy vehicle conservation. Six incidents occurred in the grid pilot.
+\fig{grid}{Mean policy-relative delay for all 27 screening policies, using a common color scale.}
+\begin{table}[H]\centering\small\caption{Complete reduced grid: speed (km/h), warning (m), headway (s), mean and SD of delay (s), incident count and rate per hour. Each row has three replications.}\begin{tabular}{rrrrrrr}\toprule Speed & Warning & Headway & Mean & SD & Inc. & Rate\\\midrule\input{data/grid_table.tex}\end{tabular}\end{table}
+\section{Independent-seed validation and sensitivity}
+The supplied validation data contain 36 runs, 12 scenarios, three seeds (5000--5002), 600 s per run and zero warm-up. All 36 satisfy vehicle conservation. Table~\ref{tab:val} reports the actual summaries. Seven incidents occurred in six simulated hours across heterogeneous policies; pooling these does not establish safety for any individual policy.
+\begin{table}[H]\centering\small\caption{Validation results: delay and SD in seconds, exits per run, total incidents and one-sided Poisson upper rate per hour.}\label{tab:val}\begin{tabular}{lrrrrrr}\toprule Scenario & Delay & SD & Common & Exits & Inc. & Upper\\\midrule\input{data/validation_table.tex}\end{tabular}\end{table}
+\fig{reference}{Observed delay ranking depends on the reference speed. Labels give speed, warning distance and headway.}
+At fixed warning distance 300 m and headway 1 s, changing 80 to 100 km/h increases original delay from 6.186 to 11.129 s but reduces common-reference delay from 55.975 to 11.129 s. Mean exits rise from 138.33 to 170.67. Both policies recorded one incident in 0.5 h exposure. The ranking reversal is descriptive, not a certified optimum. Short empty-start runs emphasize transient behavior and cannot represent full corridor steady-state performance.
+\fig{heatmap}{Relative scenario metrics, independently min-max scaled by column. Color does not imply desirability.}
+Increasing warning distance from 300 to 1000 m reduces observed missed exits from 12.33 to 7 per run. Increasing trucks from 5 to 25\% increases original delay from 5.872 to 6.629 s. Increasing reaction time by 20\% raises delay to 7.034 s. Noise effects on delay are small in this sample. These comparisons are exploratory and do not adjust for multiple testing.
+At $\Delta t=0.25$ s, original delay is 5.788 s compared with 6.186 s at 0.5 s, a 6.44\% change. Incident counts differ (zero versus one). Moreover, a fixed per-step AR(1) coefficient changes its physical correlation time when the step changes, so this is not a pure numerical convergence test.
+No scenario has a Poisson upper bound at or below two incidents/hour. Even zero incidents over 0.5 h gives an upper bound of 5.99/hour. The evidence therefore supports no certified feasible policy.
+\clearpage\section{Illustrative trajectories and queues}
+The following plots are from the supplied two-minute pilot, not the replicated validation runs. They illustrate sampling and transient motion, not full-corridor congestion or traffic waves.
+\fig{speed_time}{Sample vehicle speeds.}\fig{space_time}{Sample vehicle positions.}\fig{ramp_queues}{Sampled ramp queues.}\fig{segment_occupancy}{Segment vehicle counts; occupancy is not a direct bottleneck queue measure.}
+\section{Reproducibility and limitations}
+The modular Python implementation separates network, arrivals, IDM, MOBIL, ramps, incidents, enforcement, events and metrics. The final repository passed all 43 existing tests (16.31 seconds in the audit environment). The archive audit also checked all 117 run records for conservation and duplicate keys. Reduced-grid and validation scripts support checkpointed experiments. The complete prescribed calibration, 12-hour grid, 20 replications per policy, segment-specific limits and full scenario comparisons remain outstanding. Queue sensitivity and real-world geometry, demand and accident validation are incomplete. Numba acceleration has not demonstrated a sustained speedup. The model must not be used as an official engineering safety assessment.
+\section{Conclusion}
+The project demonstrates a working microscopic simulation and preliminary statistical screening. The most useful finding is that the policy-relative delay measure and a common-reference measure can lead to different decisions. Future work should establish a consistent objective, calibrate behavioral parameters, optimize the engine and independently confirm feasible policies using the required long-horizon design.
 \begin{thebibliography}{9}
 \bibitem{brief} Course project specification, Karaj--Tehran traffic simulation, pp. 1--11.
 \bibitem{idm} Treiber, Hennecke and Helbing (2000), Physical Review E 62, 1805. DOI: 10.1103/PhysRevE.62.1805.
 \bibitem{mobil} Kesting, Treiber and Helbing (2007), Transportation Research Record 1999, 86--94. DOI: 10.3141/1999-10.
 \bibitem{nhpp} Lewis and Shedler (1979), Naval Research Logistics Quarterly 26, 403--413. DOI: 10.1002/nav.3800260304.
-\end{thebibliography}
-\end{document}
+\end{thebibliography}\end{document}

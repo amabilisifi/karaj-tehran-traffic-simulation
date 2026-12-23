@@ -1,0 +1,23 @@
+{
+  "completed": 81,
+  "total": 81,
+  "best_screening_candidate": {
+    "speed": 80,
+    "warning": 300,
+    "headway": 1,
+    "n": 3,
+    "n_delay": 3,
+    "rate_mean": 0.0,
+    "rate_sd": 0.0,
+    "rate_lo": 0.0,
+    "rate_hi": 0.0,
+    "delay_mean": 4.464584908272458,
+    "delay_sd": 0.5766217699309113,
+    "delay_lo": 3.032177024170858,
+    "delay_hi": 5.896992792374057,
+    "mean_feasible": true,
+    "status": "uncertain"
+  },
+  "final_policy": null,
+  "note": "Short empty-start pilot; not a calibrated or validated optimum."
+}
