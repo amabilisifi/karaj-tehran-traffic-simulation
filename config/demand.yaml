@@ -1,0 +1,89 @@
+# Synthetic baseline; not measured traffic.
+duration_h: 12
+truck_probability: 0.15
+headway_s: 1.5
+standstill_gap_m: 2
+reaction_min_s: 0.2
+reaction_max_s: 3
+entrances:
+  ferdis_in:
+    min_vph: 1800
+    max_vph: 4200
+    od:
+      kalak_out: 0.1
+      garmdareh_out: 0.1
+      vardavard_out: 0.1
+      iran_khodro_out: 0.1
+      azadegan_out: 0.1
+      bakeri_out: 0.1
+      sattari_out: 0.1
+      jenah_out: 0.1
+      sharif_out: 0.2
+  kalak_in:
+    min_vph: 150
+    max_vph: 450
+    od:
+      garmdareh_out: 0.1111111111111111
+      vardavard_out: 0.1111111111111111
+      iran_khodro_out: 0.1111111111111111
+      azadegan_out: 0.1111111111111111
+      bakeri_out: 0.1111111111111111
+      sattari_out: 0.1111111111111111
+      jenah_out: 0.1111111111111111
+      sharif_out: 0.2222222222222222
+  garmdareh_in:
+    min_vph: 200
+    max_vph: 600
+    od:
+      vardavard_out: 0.125
+      iran_khodro_out: 0.125
+      azadegan_out: 0.125
+      bakeri_out: 0.125
+      sattari_out: 0.125
+      jenah_out: 0.125
+      sharif_out: 0.25
+  vardavard_in:
+    min_vph: 300
+    max_vph: 900
+    od:
+      iran_khodro_out: 0.14285714285714285
+      azadegan_out: 0.14285714285714285
+      bakeri_out: 0.14285714285714285
+      sattari_out: 0.14285714285714285
+      jenah_out: 0.14285714285714285
+      sharif_out: 0.2857142857142857
+  iran_khodro_in:
+    min_vph: 250
+    max_vph: 700
+    od:
+      azadegan_out: 0.16666666666666666
+      bakeri_out: 0.16666666666666666
+      sattari_out: 0.16666666666666666
+      jenah_out: 0.16666666666666666
+      sharif_out: 0.3333333333333333
+  azadegan_in:
+    min_vph: 350
+    max_vph: 1000
+    od:
+      bakeri_out: 0.2
+      sattari_out: 0.2
+      jenah_out: 0.2
+      sharif_out: 0.4
+  bakeri_in:
+    min_vph: 200
+    max_vph: 650
+    od:
+      sattari_out: 0.25
+      jenah_out: 0.25
+      sharif_out: 0.5
+  sattari_in:
+    min_vph: 200
+    max_vph: 650
+    od:
+      jenah_out: 0.3333333333333333
+      sharif_out: 0.6666666666666666
+  jenah_in:
+    min_vph: 150
+    max_vph: 500
+    od:
+      sharif_out: 1.0
