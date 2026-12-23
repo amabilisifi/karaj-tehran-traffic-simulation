@@ -1,6 +1,7 @@
 """Snapshot-based lane change and merge decisions, SI units, lane 0 rightmost."""
 from dataclasses import dataclass, replace
 from math import inf
+from bisect import bisect_left, insort
 from .idm import State, acceleration
 
 @dataclass(frozen=True)
@@ -20,7 +21,31 @@ class Policy:
     merge_headway: float = 1.5
 
 
+class LaneIndex:
+    """Sorted per-lane positions; preserve original snapshot tie ordering."""
+    def __init__(self, traffic):
+        self.traffic = tuple(traffic)
+        self.rank = {v.id:i for i,v in enumerate(self.traffic)}
+        self.lanes = {}
+        for v in self.traffic:
+            self.lanes.setdefault(v.lane, []).append((v.state.x,self.rank[v.id],v))
+        for entries in self.lanes.values(): entries.sort()
+    def neighbors(self, ego, lane):
+        entries = self.lanes.get(lane, [])
+        i = bisect_left(entries,(ego.state.x,-1))
+        j = i
+        while j < len(entries) and entries[j][2].id == ego.id: j += 1
+        front = entries[j][2] if j < len(entries) else None
+        rear = entries[bisect_left(entries,(entries[i-1][0],-1))][2] if i else None
+        return front,rear
+    def move(self, old, new):
+        key=(old.state.x,self.rank[old.id],old)
+        self.lanes[old.lane].remove(key)
+        insort(self.lanes.setdefault(new.lane,[]),(new.state.x,self.rank[new.id],new))
+
+
 def neighbors(ego, traffic, lane):
+    if isinstance(traffic,LaneIndex): return traffic.neighbors(ego,lane)
     others=[v for v in traffic if v.id!=ego.id and v.lane==lane]
     front=min((v for v in others if v.state.x>=ego.state.x),key=lambda v:v.state.x,default=None)
     rear=max((v for v in others if v.state.x<ego.state.x),key=lambda v:v.state.x,default=None)
@@ -60,10 +85,13 @@ def choose_lane(ego, traffic, lanes, mandatory_target=None, blocked=(), policy=P
 def resolve_changes(traffic, proposals, policy=Policy()):
     """Deterministic conflict arbitration; proposals computed from original snapshot."""
     current={v.id:v for v in traffic}
+    index=LaneIndex(traffic)
     for vid,target in sorted(proposals.items()):
         ego=current[vid]
         if abs(target-ego.lane)!=1 or target<0: continue
-        if evaluate(ego,list(current.values()),target,policy)[0]: current[vid]=replace(ego,lane=target)
+        if evaluate(ego,index,target,policy)[0]:
+            current[vid]=replace(ego,lane=target)
+            index.move(ego,current[vid])
     return tuple(current[v.id] for v in traffic)
 
 

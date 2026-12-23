@@ -5,7 +5,7 @@ import numpy as np
 from .network import load_network
 from .arrivals import generate_arrivals, load_demand
 from .idm import State, History, delayed_acceleration, advance, acceleration
-from .mobil import Vehicle, Policy, choose_lane, resolve_changes, neighbors, exit_target, next_exit
+from .mobil import Vehicle, Policy, LaneIndex, choose_lane, resolve_changes, neighbors, exit_target, next_exit
 from .ramps import RampQueue
 from .incidents import Footprint, IncidentManager
 from .enforcement import Enforcement, DriverNoise, load_safety
@@ -41,14 +41,14 @@ class Simulation:
             t=k*s.dt; dt=min(s.dt,s.horizon-t); end=t+dt
             self.incidents.expire(t)
             for _,kind,a in self.events.due(t):
-                r=self.ramps[a.origin]; self.queues[a.origin].enqueue(a); self.trips[a.id]=Trip(a.id,a.origin,a.destination,a.kind,a.generated_s,r.x_m,min(a.desired_speed_mps,limit),x=r.x_m)
+                r=self.ramps[a.origin]; self.queues[a.origin].enqueue(a); self.trips[a.id]=Trip(a.id,a.origin,a.destination,a.kind,a.generated_s,r.x_m,limit,x=r.x_m)
             for rid,q in self.queues.items():
                 r=self.ramps[rid]; lanes=tuple(l for l in self.network.connection_lanes(rid) if not self.blocked(l,r.x_m-12,r.x_m,t))
                 v=q.attempt(t,r.x_m,list(self.active.values()),lanes,policy=self.policy,speed_limit=limit)
                 if v:
                     self.active[v.id]=v; self.history[v.id]=History(t,v.state,horizon=max(3.,v.driver.reaction_s+s.dt)); self.trips[v.id].merged=t
             frozen=set().union(*(r.vehicles for r in self.incidents.records if r.active))
-            snapshot=list(self.active.values()); proposals={}
+            snapshot=list(self.active.values()); index=LaneIndex(snapshot); proposals={}
             for v in snapshot:
                 if v.id in frozen: continue
                 seg=self.segment(v.state.x); target=None
@@ -59,13 +59,13 @@ class Simulation:
                 blocked=tuple(l for l in range(seg.lanes) if self.blocked(l,v.state.x-v.driver.length_m,v.state.x+max(30.,v.state.v*3),t))
                 if v.lane in blocked and target is None:
                     options=[l for l in range(seg.lanes) if l not in blocked]; target=min(options,key=lambda l:abs(l-v.lane)) if options else None
-                lane=choose_lane(v,snapshot,seg.lanes,target,blocked,self.policy,limit)
+                lane=choose_lane(v,index,seg.lanes,target,blocked,self.policy,limit)
                 if lane!=v.lane: proposals[v.id]=lane
-            changed=resolve_changes(snapshot,proposals,self.policy); old_lanes={v.id:v.lane for v in snapshot}; updated={}
+            changed=resolve_changes(snapshot,proposals,self.policy); old_lanes={v.id:v.lane for v in snapshot}; updated={}; changed_index=LaneIndex(changed)
             for v in changed:
                 if v.id in frozen: state=State(v.state.x,0.)
                 else:
-                    leader,_=neighbors(v,changed,v.lane)
+                    leader,_=neighbors(v,changed_index,v.lane)
                     acc=delayed_acceleration(t,v.driver,self.history[v.id],self.history[leader.id] if leader else None,leader.driver.length_m if leader else 0.,limit,noise=self.noise.step(v.id))
                     # A closed lane or disappearing lane acts as a stationary virtual obstacle.
                     barriers=[r.closures[v.lane][0] for r in self.incidents.records if r.active and v.lane in r.closures and r.closures[v.lane][0]>=v.state.x]
@@ -105,5 +105,5 @@ class Simulation:
             assert len(self.trips)==len(updated)+sum(map(len,self.queues.values()))+sum(r.end is not None for r in self.trips.values())
         # Arrivals in the final fractional interval are still queued at the horizon.
         for _,_,a in self.events.due(s.horizon):
-            r=self.ramps[a.origin]; self.queues[a.origin].enqueue(a); self.trips[a.id]=Trip(a.id,a.origin,a.destination,a.kind,a.generated_s,r.x_m,min(a.desired_speed_mps,limit),x=r.x_m)
+            r=self.ramps[a.origin]; self.queues[a.origin].enqueue(a); self.trips[a.id]=Trip(a.id,a.origin,a.destination,a.kind,a.generated_s,r.x_m,limit,x=r.x_m)
         return summarize(self.trips.values(),s.horizon,s.warmup,self.incidents.records)
