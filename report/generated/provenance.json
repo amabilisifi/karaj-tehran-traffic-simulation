@@ -1,0 +1,16 @@
+{
+  "source": "/Users/nazaninsmac/Downloads/karaj-tehran-traffic-simulation/outputs/report-pilot-30min",
+  "summary": {
+    "generated": 1984,
+    "exited": 703,
+    "queued": 462,
+    "active": 819,
+    "mean_delay_all_s": 286.22844137655363,
+    "mean_delay_completed_s": 20.15972745564179,
+    "accidents": 14,
+    "accidents_per_hour": 28.0,
+    "missed_exits": 69,
+    "seed": 42
+  },
+  "scope": "Trip counts include warm-up; summary excludes warm-up cohort. Segment occupancy is not a measured bottleneck queue."
+}

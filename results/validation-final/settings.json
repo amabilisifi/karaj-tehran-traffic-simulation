@@ -1,0 +1,8 @@
+{
+  "seconds": 600,
+  "warmup": 0,
+  "reps": 3,
+  "seed": 5000,
+  "smoke": false,
+  "reference_kmh": 100
+}

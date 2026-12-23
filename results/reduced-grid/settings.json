@@ -1,0 +1,10 @@
+{
+  "reps": 3,
+  "seconds": 300,
+  "seed": 4000,
+  "sigma": 0.15,
+  "smoke": false,
+  "dt": 0.5,
+  "warmup_min": 0,
+  "protocol": "screening-v1"
+}
