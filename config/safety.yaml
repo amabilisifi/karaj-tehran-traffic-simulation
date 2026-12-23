@@ -1,0 +1,5 @@
+# Provisional, not measured camera locations or calibrated behavior.
+noise: {rho: 0.8, sigma: 0.15, maximum: 0.5}
+cameras:
+  - {id: C1, x_m: 8000, radius_m: 300, limit_mps: 27.7777777778, probability: 0.8, braking_mps2: 2.0}
+  - {id: C2, x_m: 20000, radius_m: 300, limit_mps: 27.7777777778, probability: 0.8, braking_mps2: 2.0}
