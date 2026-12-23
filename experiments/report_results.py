@@ -21,9 +21,13 @@ def build(run,out):
             if r[y]!='': groups[key(r)].append((float(r['time_s'])/60,float(r[y])*scale))
         fig,ax=plt.subplots(figsize=(8,4.2))
         for k,points in sorted(groups.items()):
-            points.sort(); ax.plot(*zip(*points),label=str(k),linewidth=1)
+            points.sort(); ax.plot(*zip(*points),label=str(k),linewidth=1,marker="." if len(points)<3 else None,drawstyle="steps-post" if name in ("ramp_queues.png","segment_occupancy.png") else "default")
         ax.set(xlabel='Time (min)',ylabel=ylabel); ax.grid(alpha=.2)
-        if groups and len(groups)<=20: ax.legend(fontsize=6,ncol=2)
+        if groups: ax.legend(fontsize=6,ncol=2 if len(groups)<=20 else 3)
+        else: ax.text(.5,.5,"No recorded observations",transform=ax.transAxes,ha="center")
+        if name in ("ramp_queues.png","segment_occupancy.png"):
+            from matplotlib.ticker import MaxNLocator
+            ax.yaxis.set_major_locator(MaxNLocator(integer=True)); ax.set_ylim(bottom=0)
         fig.tight_layout(); fig.savefig(out/name,dpi=160); plt.close(fig)
     plot([r for r in samples if r['kind']=='queue'],lambda r:r['id'],'count','ramp_queues.png','Queued vehicles')
     plot([r for r in samples if r['kind']=='segment'],lambda r:r['id']+' / '+r['lane'],'count','segment_occupancy.png','Vehicles per lane')

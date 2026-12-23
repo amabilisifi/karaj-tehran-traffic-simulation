@@ -21,12 +21,16 @@ class Settings:
     warning_m:float=600.
     headway:float=1.5
     sample_s:float=30.
+    queue_sample_s:float=5.
+    trajectory_sample_s:float=1.
+    trajectory_count:int=20
     def __post_init__(self):
-        if not (0<=self.warmup<self.horizon and min(self.dt,self.speed_kmh,self.warning_m,self.headway,self.sample_s)>0): raise ValueError('settings')
+        if not (0<=self.warmup<self.horizon and min(self.dt,self.speed_kmh,self.warning_m,self.headway,self.sample_s,self.queue_sample_s,self.trajectory_sample_s)>0 and self.trajectory_count>=0): raise ValueError('settings')
 
 class Simulation:
     def __init__(self,settings=Settings(),seed=42,network=None,demand=None,arrivals=None,noise_sigma=None,cameras_enabled=True):
         self.s=settings; self.seed=seed; self.network=network or load_network(); self.policy=Policy()
+        self.next_segments={a.id:b for a,b in zip(self.network.segments,self.network.segments[1:])}; self.road_end=np.nextafter(self.network.length_m,0)
         self.ramps={r.id:r for r in self.network.ramps}; self.queues={r.id:RampQueue() for r in self.network.entrances}
         self.events=EventQueue(); self.trips={}; self.active={}; self.history={}; self.samples=[]; self.trajectory=[]
         cameras,noise=load_safety(); noise=dict(noise)
@@ -35,16 +39,18 @@ class Simulation:
         if arrivals is None: arrivals=generate_arrivals(seed,demand or load_demand(network=self.network),self.network)
         for a in arrivals:
             if 0<=a.generated_s<settings.horizon: self.events.push(a.generated_s,'arrival',replace(a,headway_s=settings.headway))
-    def segment(self,x): return self.network.segment_at(min(x,np.nextafter(self.network.length_m,0)))
+    def segment(self,x): return self.network.segment_at(min(x,self.road_end))
     def blocked(self,l,x,y,t): return self.incidents.blocked(l,x,y,t)
     def run(self):
-        s=self.s; limit=s.speed_kmh/3.6; next_sample=0.
+        s=self.s; limit=s.speed_kmh/3.6; next_sample=next_queue=next_trajectory=0.; tracked=set()
+        completed=0
         for k in range(ceil(s.horizon/s.dt)):
             t=k*s.dt; dt=min(s.dt,s.horizon-t); end=t+dt
             self.incidents.expire(t)
             for _,kind,a in self.events.due(t):
                 r=self.ramps[a.origin]; self.queues[a.origin].enqueue(a); self.trips[a.id]=Trip(a.id,a.origin,a.destination,a.kind,a.generated_s,r.x_m,limit,x=r.x_m)
             for rid,q in self.queues.items():
+                if not q: continue
                 r=self.ramps[rid]; lanes=tuple(l for l in self.network.connection_lanes(rid) if not self.blocked(l,r.x_m-12,r.x_m,t))
                 v=q.attempt(t,r.x_m,list(self.active.values()),lanes,policy=self.policy,speed_limit=limit)
                 if v:
@@ -56,7 +62,7 @@ class Simulation:
                 seg=self.segment(v.state.x); target=None
                 dest=self.ramps.get(v.driver.destination)
                 if dest: target=exit_target(v,dest.x_m,s.warning_m,self.network.connection_lanes(dest.id))
-                upcoming=next((z for z in self.network.segments if z.start_m==seg.end_m),None)
+                upcoming=self.next_segments.get(seg.id)
                 if upcoming and seg.end_m-v.state.x<=s.warning_m and v.lane>=upcoming.lanes: target=upcoming.lanes-1
                 blocked=tuple(l for l in range(seg.lanes) if self.blocked(l,v.state.x-v.driver.length_m,v.state.x+max(30.,v.state.v*3),t))
                 if v.lane in blocked and target is None:
@@ -71,7 +77,7 @@ class Simulation:
                     acc=delayed_acceleration(t,v.driver,self.history[v.id],self.history[leader.id] if leader else None,leader.driver.length_m if leader else 0.,limit,noise=self.noise.step(v.id))
                     # A closed lane or disappearing lane acts as a stationary virtual obstacle.
                     barriers=[r.closures[v.lane][0] for r in self.incidents.records if r.active and v.lane in r.closures and r.closures[v.lane][0]>=v.state.x]
-                    seg=self.segment(v.state.x); nxt=next((z for z in self.network.segments if z.start_m==seg.end_m),None)
+                    seg=self.segment(v.state.x); nxt=self.next_segments.get(seg.id)
                     if nxt and v.lane>=nxt.lanes: barriers.append(seg.end_m)
                     if barriers:
                         gap=min(barriers)-v.state.x; d=v.driver
@@ -91,20 +97,27 @@ class Simulation:
                     trip.missed+=1; v=replace(v,driver=replace(v.driver,destination=next_exit(self.network,dest.id))); dest=self.ramps.get(v.driver.destination)
                 if v.state.x>=self.network.length_m and vid not in frozen and exit_id is None: exit_id='terminal'
                 if exit_id:
-                    trip.x=xexit; trip.end=t+dt*max(0.,min(1.,(xexit-prev)/max(1e-12,v.state.x-prev))); trip.actual_exit=exit_id; updated.pop(vid); self.history.pop(vid); self.noise.remove(vid)
+                    trip.x=xexit; trip.end=t+dt*max(0.,min(1.,(xexit-prev)/max(1e-12,v.state.x-prev))); trip.actual_exit=exit_id; completed+=1; updated.pop(vid); self.history.pop(vid); self.noise.remove(vid)
                 else:
                     if v.state.x>=self.network.length_m: v=replace(v,state=State(np.nextafter(self.network.length_m,0),0.))
                     trip.x=v.state.x; updated[vid]=v; self.history[vid].append(end,v.state)
             self.active=updated
-            if end>=next_sample:
+            if end>=next_queue or k==ceil(s.horizon/s.dt)-1:
                 for rid,q in self.queues.items(): self.samples.append(dict(time_s=end,kind='queue',id=rid,lane=-1,count=len(q),speed_mps=None))
+                next_queue=end+s.queue_sample_s
+            if end>=next_sample or k==ceil(s.horizon/s.dt)-1:
                 for seg in self.network.segments:
                     for lane in range(seg.lanes):
                         speeds=[v.state.v for v in updated.values() if v.lane==lane and seg.start_m<=v.state.x<seg.end_m]
                         self.samples.append(dict(time_s=end,kind='segment',id=seg.id,lane=lane,count=len(speeds),speed_mps=float(np.mean(speeds)) if speeds else None))
-                for v in sorted(updated.values(),key=lambda v:v.id)[:20]: self.trajectory.append(dict(time_s=end,id=v.id,x_m=v.state.x,speed_mps=v.state.v,lane=v.lane))
                 next_sample=end+s.sample_s
-            assert len(self.trips)==len(updated)+sum(map(len,self.queues.values()))+sum(r.end is not None for r in self.trips.values())
+            if end>=next_trajectory or k==ceil(s.horizon/s.dt)-1:
+                if len(tracked)<s.trajectory_count:
+                    tracked.update(sorted(updated.keys()-tracked)[:s.trajectory_count-len(tracked)])
+                for vid in sorted(tracked & updated.keys()):
+                    v=updated[vid]; self.trajectory.append(dict(time_s=end,id=v.id,x_m=v.state.x,speed_mps=v.state.v,lane=v.lane))
+                next_trajectory=end+s.trajectory_sample_s
+            assert len(self.trips)==len(updated)+sum(map(len,self.queues.values()))+completed
         # Arrivals in the final fractional interval are still queued at the horizon.
         for _,_,a in self.events.due(s.horizon):
             r=self.ramps[a.origin]; self.queues[a.origin].enqueue(a); self.trips[a.id]=Trip(a.id,a.origin,a.destination,a.kind,a.generated_s,r.x_m,limit,x=r.x_m)
