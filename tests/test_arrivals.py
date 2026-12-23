@@ -22,3 +22,10 @@ def test_marks_and_routes():
     assert all(0<=e.generated_s<360 for e in a)
     assert all(a[i].generated_s<=a[i+1].generated_s for i in range(len(a)-1))
     assert all((e.length_m==12 and 80<=e.desired_speed_mps*3.6<=100) if e.kind=='truck' else (e.length_m==4.5 and 100<=e.desired_speed_mps*3.6<=120) for e in a)
+
+
+def test_horizon_prefix_preserves_marks_and_ids():
+    d=load_demand(); d['duration_h']=.1
+    full=generate_arrivals(42,d)
+    for horizon in (0,30,180,360):
+        assert generate_arrivals(42,d,horizon=horizon)==[a for a in full if a.generated_s<horizon]

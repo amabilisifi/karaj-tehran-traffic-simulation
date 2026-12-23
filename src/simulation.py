@@ -37,7 +37,7 @@ class Simulation:
         cameras,noise=load_safety(); noise=dict(noise)
         if noise_sigma is not None: noise["sigma"]=noise_sigma
         self.enforcement=Enforcement(cameras if cameras_enabled else (),seed+100); self.noise=DriverNoise(seed+200,**noise); self.incidents=IncidentManager(np.random.default_rng(seed+300),self.network.length_m)
-        if arrivals is None: arrivals=generate_arrivals(seed,demand or load_demand(network=self.network),self.network)
+        if arrivals is None: arrivals=generate_arrivals(seed,demand or load_demand(network=self.network),self.network,horizon=settings.horizon)
         for a in arrivals:
             if 0<=a.generated_s<settings.horizon: self.events.push(a.generated_s,'arrival',replace(a,headway_s=settings.headway))
     def segment(self,x): return self.network.segments[bisect_right(self.segment_starts,min(x,self.road_end))-1]
