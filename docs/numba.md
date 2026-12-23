@@ -1,0 +1,2 @@
+# Optional numerical JIT prototype
+Install numba separately and set TRAFFIC_NUMBA=1 before launching Python. Default remains pure Python. IDM arithmetic and trapezoidal integration use scalar JIT kernels with fastmath disabled; validation, delayed histories, MOBIL and collision detection remain unchanged. Scalar dispatch can outweigh arithmetic savings; do not assume acceleration. Compare benchmark_engine with and without the environment variable, including cold compilation overhead. This is not an array-based engine.
